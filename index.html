@@ -1,0 +1,464 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>わが家の備蓄台帳</title>
+<meta name="description" content="水・食料・トイレの備蓄と賞味期限を管理する台帳。オフラインでも使えます。">
+<meta name="theme-color" content="#0f6e8c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="備蓄台帳">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<style>
+:root{
+  --bg:#f3f6f7; --surface:#ffffff; --ink:#14262e; --muted:#5b6f78; --line:#d5dee2;
+  --accent:#0f6e8c; --accent-ink:#ffffff; --accent-soft:#dcedf2;
+  --bad:#c0362c; --bad-soft:#f9e1de; --soon:#b4690e; --soon-soft:#fbead0;
+  --warn:#7a6a12; --warn-soft:#f3eecb; --ok:#2c7a55; --ok-soft:#dcf0e5;
+  --font:"Hiragino Kaku Gothic ProN","Hiragino Sans","Yu Gothic UI","Meiryo","Noto Sans JP",system-ui,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){ :root{
+  --bg:#0f1a1f; --surface:#17252c; --ink:#e6eef1; --muted:#93a7b0; --line:#2b3d46;
+  --accent:#5cc0de; --accent-ink:#06222c; --accent-soft:#17384a;
+  --bad:#ff8a7e; --bad-soft:#4a1f1b; --soon:#f2b45c; --soon-soft:#45300f;
+  --warn:#d9cb6a; --warn-soft:#3a3512; --ok:#6fcf9f; --ok-soft:#143a29; color-scheme:dark } }
+
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:15px;line-height:1.65;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
+.wrap{max-width:820px;margin:0 auto;padding-block:20px 56px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:16px}
+h1{font-size:24px;font-weight:700;margin:0;letter-spacing:.02em;text-wrap:balance}
+h2{font-size:17px;font-weight:700;margin:0;text-wrap:balance}
+p{margin:0}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.num{font-variant-numeric:tabular-nums}
+.muted{color:var(--muted)}
+.small{font-size:13px}
+[hidden]{display:none!important}
+
+.head{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:flex-end;justify-content:space-between}
+.head p{color:var(--muted);font-size:13px}
+.steppers{display:flex;gap:16px;flex-wrap:wrap}
+.stepper{display:flex;align-items:center;gap:6px}
+.stepper span.lab{font-size:13px;color:var(--muted)}
+.stepper b{font-size:22px;font-weight:700;min-width:1.6em;text-align:center;font-variant-numeric:tabular-nums}
+.rbtn{width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:var(--surface);font-size:17px;line-height:1;display:grid;place-items:center;padding:0}
+.rbtn:hover{border-color:var(--accent)}
+
+.meters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 18px}
+@media (max-width:520px){.meters{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.meter{min-width:0}
+.meter .top{display:flex;justify-content:space-between;gap:8px;font-size:13px}
+.meter .top span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar{display:block;height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--accent);border-radius:3px}
+.bar.full i{background:var(--ok)}
+
+.alerts{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:4px;padding:2px 10px;border-radius:999px;font-size:12.5px;font-weight:500;white-space:nowrap;background:var(--accent-soft);color:var(--ink)}
+.chip.bad{background:var(--bad-soft);color:var(--bad)}
+.chip.soon{background:var(--soon-soft);color:var(--soon)}
+.chip.warn{background:var(--warn-soft);color:var(--warn)}
+.chip.ok{background:var(--ok-soft);color:var(--ok)}
+.chip.none{background:transparent;border:1px solid var(--line);color:var(--muted)}
+
+.tabs{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);display:flex;gap:4px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tabs button{border:0;background:none;padding:10px 14px;font-weight:500;color:var(--muted);border-bottom:3px solid transparent;white-space:nowrap}
+.tabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--accent)}
+
+.cat-h{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:14px 0 6px}
+.ledger{background:var(--surface);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.item + .item{border-top:1px solid var(--line)}
+.row{width:100%;border:0;background:none;text-align:left;padding:10px 12px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center}
+.row:hover{background:var(--accent-soft)}
+.row .name{font-weight:500;min-width:0;overflow-wrap:anywhere}
+.row .qty{font-variant-numeric:tabular-nums;font-size:18px;font-weight:700;text-align:right;white-space:nowrap}
+.row .qty small{font-size:12px;font-weight:400;color:var(--muted)}
+.row .sub{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font-size:12.5px;color:var(--muted)}
+.row .bar{grid-column:1/-1}
+.detail{padding:10px 12px 14px;border-top:1px dashed var(--line);display:flex;flex-direction:column;gap:10px;background:var(--bg)}
+.lot{display:flex;flex-wrap:wrap;align-items:center;gap:8px;justify-content:space-between}
+.lot .l{display:flex;flex-wrap:wrap;gap:8px;align-items:center;min-width:0}
+.lot .r{display:flex;gap:6px;align-items:center}
+.form{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}
+.form label{display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--muted);min-width:0}
+.form input,.form select{padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink);font-size:16px;max-width:100%}
+.form input[type=number]{width:84px}
+.form input.wide{width:220px}
+.btn{border:1px solid var(--accent);background:var(--accent);color:var(--accent-ink);border-radius:6px;padding:6px 14px;font-weight:500}
+.btn.ghost{background:transparent;color:var(--accent)}
+.btn.quiet{border-color:var(--line);background:transparent;color:var(--muted)}
+.btn.danger{border-color:var(--bad);background:transparent;color:var(--bad)}
+.rowline{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:10px 12px}
+.rowline + .rowline{border-top:1px solid var(--line)}
+.rowline .l{min-width:0;display:flex;flex-direction:column}
+.rowline .r{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.date{font-variant-numeric:tabular-nums;font-size:16px;font-weight:700}
+.empty{padding:22px 14px;text-align:center;color:var(--muted);background:var(--surface);border:1px dashed var(--line);border-radius:8px}
+.status{font-size:13px;color:var(--soon);min-height:1em}
+.status.good{color:var(--ok)}
+.plan{display:flex;flex-direction:column;gap:22px;max-width:65ch;padding-top:14px}
+.plan section{display:flex;flex-direction:column;gap:8px}
+.plan ul,.plan ol{margin:0;padding-left:1.3em;display:flex;flex-direction:column;gap:4px}
+.tablewrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:6px 10px 6px 0;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;color:var(--muted);font-weight:500;white-space:nowrap}
+td.num{white-space:nowrap}
+textarea{width:100%;min-height:160px;font:inherit;font-size:13px;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink)}
+.box{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:14px;display:flex;flex-direction:column;gap:10px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="head">
+    <div>
+      <h1>わが家の備蓄台帳</h1>
+      <p>水・食料・トイレを人数×日数ぶん揃え、期限が近い順に食べて買い足す</p>
+    </div>
+    <div class="steppers">
+      <div class="stepper"><span class="lab">人数</span>
+        <button class="rbtn" data-act="set" data-k="people" data-d="-1" aria-label="人数を減らす">−</button>
+        <b id="people-val">1</b><span class="lab">人</span>
+        <button class="rbtn" data-act="set" data-k="people" data-d="1" aria-label="人数を増やす">＋</button></div>
+      <div class="stepper"><span class="lab">日数</span>
+        <button class="rbtn" data-act="set" data-k="days" data-d="-1" aria-label="日数を減らす">−</button>
+        <b id="days-val">7</b><span class="lab">日</span>
+        <button class="rbtn" data-act="set" data-k="days" data-d="1" aria-label="日数を増やす">＋</button></div>
+    </div>
+  </header>
+
+  <section class="meters" id="meters" aria-label="分類ごとの充足率"></section>
+  <div class="alerts" id="alerts"></div>
+  <p class="status" id="status" role="status"></p>
+
+  <nav class="tabs" role="tablist" id="tabs">
+    <button role="tab" data-tab="stock">在庫</button>
+    <button role="tab" data-tab="expiry">期限</button>
+    <button role="tab" data-tab="shop">買い物リスト</button>
+    <button role="tab" data-tab="plan">計画</button>
+    <button role="tab" data-tab="data">データ</button>
+  </nav>
+
+  <main id="view"></main>
+</div>
+<input type="file" id="import-file" accept="application/json,.json" hidden>
+
+<script>
+'use strict';
+const STORE_KEY='bichiku-daicho-v1';
+const CATS=[
+  {id:'water',name:'水・飲料'},{id:'staple',name:'主食'},{id:'main',name:'主菜・おかず'},
+  {id:'side',name:'副菜・間食'},{id:'toilet',name:'トイレ・衛生'},{id:'gear',name:'熱源・電源・道具'}];
+const STEPS={1:'ステップ1　水とトイレ',2:'ステップ2　熱源・明かり・主食',3:'ステップ3　おかず・間食',4:'ステップ4　衛生用品・道具'};
+const STATE_LABEL={bad:'期限切れ',soon:'30日以内',warn:'90日以内',ok:'余裕あり',none:'期限なし'};
+
+/* 初回起動時の台帳（在庫は空。各端末で登録するか、バックアップから読み込む） */
+const SEED={settings:{people:1,days:7},items:[
+ {id:'water-2l',name:'飲料水(2Lペットボトル)',cat:'water',basis:'pd',rate:1.5,unit:'本',step:1,order:10,note:'1人1日3L(飲用+調理)。6本入りの箱で買うと期限をまとめて管理できる',lots:[]},
+ {id:'drink-small',name:'野菜ジュース・お茶(小容量)',cat:'water',basis:'pd',rate:1,unit:'本',step:3,order:20,note:'野菜不足の補いと気分転換に。常温保存できるもの',lots:[]},
+ {id:'water-tank',name:'給水袋・ポリタンク(10L前後)',cat:'water',basis:'p',rate:1,unit:'個',step:4,order:30,note:'給水車からの運搬と生活用水の確保に',lots:[]},
+ {id:'rice-pack',name:'パックご飯・アルファ米',cat:'staple',basis:'pd',rate:1.5,unit:'食',step:2,order:10,note:'パックご飯は湯せんでも温められる。アルファ米は水でも戻せる',lots:[]},
+ {id:'noodle-dry',name:'乾麺・パスタ(1食=約100g)',cat:'staple',basis:'pd',rate:0.5,unit:'食',step:2,order:20,note:'ゆで時間の短いものだと水とガスを節約できる',lots:[]},
+ {id:'noodle-cup',name:'カップ麺・即席麺',cat:'staple',basis:'pd',rate:0.5,unit:'食',step:2,order:30,note:'期限が半年ほどと短め。普段から食べて回す',lots:[]},
+ {id:'cereal',name:'シリアル・切り餅・クラッカー',cat:'staple',basis:'pd',rate:0.5,unit:'食',step:3,order:40,note:'加熱なしで食べられる主食',lots:[]},
+ {id:'can-protein',name:'魚・肉・豆の缶詰',cat:'main',basis:'pd',rate:1,unit:'缶',step:3,order:10,note:'サバ缶、ツナ缶、焼き鳥缶、大豆缶など。たんぱく質源',lots:[]},
+ {id:'retort',name:'レトルト食品(カレー・丼の素・パスタソース)',cat:'main',basis:'pd',rate:1,unit:'袋',step:3,order:20,note:'温めなくても食べられるものが便利',lots:[]},
+ {id:'soup',name:'フリーズドライ味噌汁・スープ',cat:'side',basis:'pd',rate:1,unit:'食',step:3,order:10,note:'',lots:[]},
+ {id:'can-fruit',name:'果物缶詰・ドライフルーツ',cat:'side',basis:'pd',rate:0.3,unit:'個',step:3,order:20,note:'',lots:[]},
+ {id:'snack',name:'ようかん・ビスケット・栄養補助食品',cat:'side',basis:'pd',rate:1,unit:'個',step:3,order:30,note:'加熱不要ですぐエネルギーになるもの',lots:[]},
+ {id:'toilet-kit',name:'携帯トイレ(凝固剤+袋)',cat:'toilet',basis:'pd',rate:5,unit:'回分',step:1,order:10,note:'1人1日5回が目安。便座にかぶせて使うタイプ。使用期限は10〜15年の製品が多い',lots:[]},
+ {id:'trash-bag',name:'ポリ袋(45L)・防臭袋',cat:'toilet',basis:'f',rate:30,unit:'枚',step:1,order:20,note:'使用済み携帯トイレの保管、給水、防寒にも使える',lots:[]},
+ {id:'toilet-paper',name:'トイレットペーパー',cat:'toilet',basis:'pd',rate:0.15,unit:'ロール',step:4,order:30,note:'',lots:[]},
+ {id:'wet-wipe',name:'ウェットティッシュ・からだふき',cat:'toilet',basis:'p',rate:2,unit:'パック',step:4,order:40,note:'断水時の手指・体の清潔に。乾くので開封前の期限も確認',lots:[]},
+ {id:'sanitizer',name:'アルコール消毒液',cat:'toilet',basis:'f',rate:1,unit:'本',step:4,order:50,note:'',lots:[]},
+ {id:'mask',name:'マスク',cat:'toilet',basis:'pd',rate:1,unit:'枚',step:4,order:60,note:'',lots:[]},
+ {id:'medicine',name:'常備薬・持病の薬(7日分)',cat:'toilet',basis:'p',rate:1,unit:'式',step:4,order:70,note:'解熱鎮痛薬、胃腸薬、絆創膏など。使用期限に注意',lots:[]},
+ {id:'gloves',name:'使い捨て手袋',cat:'toilet',basis:'f',rate:1,unit:'箱',step:4,order:80,note:'',lots:[]},
+ {id:'stove',name:'カセットコンロ',cat:'gear',basis:'f',rate:1,unit:'台',step:2,order:10,note:'製造から約10年が買い替えの目安',lots:[]},
+ {id:'gas',name:'カセットボンベ',cat:'gear',basis:'pd',rate:0.857,unit:'本',step:2,order:20,note:'1人1週間で約6本が目安。使用期限は製造から約7年(缶底に製造日)',lots:[]},
+ {id:'battery-pack',name:'モバイルバッテリー',cat:'gear',basis:'p',rate:1,unit:'個',step:2,order:30,note:'月1回の点検日に残量を確認して充電',lots:[]},
+ {id:'light',name:'LEDランタン・ヘッドライト',cat:'gear',basis:'p',rate:1,unit:'個',step:2,order:40,note:'両手が空くヘッドライトが便利',lots:[]},
+ {id:'cell',name:'乾電池(機器に合うサイズ)',cat:'gear',basis:'f',rate:12,unit:'本',step:2,order:50,note:'使用推奨期限が本体に印字されている',lots:[]},
+ {id:'radio',name:'携帯ラジオ',cat:'gear',basis:'f',rate:1,unit:'台',step:4,order:60,note:'',lots:[]},
+ {id:'wrap',name:'ラップ・アルミホイル',cat:'gear',basis:'f',rate:1,unit:'本',step:4,order:70,note:'食器に敷けば洗い物の水が要らない',lots:[]},
+ {id:'dish',name:'紙皿・紙コップ・割り箸',cat:'gear',basis:'f',rate:1,unit:'式',step:4,order:80,note:'',lots:[]},
+ {id:'firstaid',name:'救急セット',cat:'gear',basis:'f',rate:1,unit:'式',step:4,order:90,note:'',lots:[]}
+]};
+
+const S={items:[],settings:{people:1,days:7},savedAt:null,backupAt:null,tab:'stock',open:new Set(),editing:null,adding:false,confirmDel:null,confirmReset:false,shopText:null,storageOk:true,persisted:null};
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const clone=o=>JSON.parse(JSON.stringify(o));
+
+/* ---------- storage ---------- */
+function load(){
+  try{ const raw=localStorage.getItem(STORE_KEY);
+    if(raw){ const d=JSON.parse(raw); applyData(d); S.savedAt=d.savedAt||null; S.backupAt=d.backupAt||null; return; } }
+  catch(e){ S.storageOk=false; }
+  applyData(clone(SEED)); save();
+}
+function applyData(d){
+  S.items=Array.isArray(d.items)?d.items.filter(i=>i&&i.id&&i.name).map(i=>({...i,lots:Array.isArray(i.lots)?i.lots:[]})):[];
+  const st=d.settings||{};
+  S.settings={people:clamp(Number(st.people)||1,1,12),days:clamp(Number(st.days)||7,3,14)};
+}
+function clamp(v,a,b){ return Math.min(b,Math.max(a,v)); }
+function snapshot(){ return {app:'bichiku-daicho',version:1,savedAt:S.savedAt,backupAt:S.backupAt,settings:S.settings,items:S.items}; }
+function save(){
+  S.savedAt=new Date().toISOString();
+  try{ localStorage.setItem(STORE_KEY,JSON.stringify(snapshot())); S.storageOk=true; }
+  catch(e){ S.storageOk=false; setStatus('この端末に保存できませんでした。プライベートブラウズを使っていないか確認してください。'); }
+}
+
+/* ---------- logic ---------- */
+function daysLeft(exp){ if(!exp) return null; const p=String(exp).split('-').map(Number); const t=new Date();
+  return Math.round((Date.UTC(p[0],p[1]-1,p[2])-Date.UTC(t.getFullYear(),t.getMonth(),t.getDate()))/864e5); }
+function lotState(l){ const n=daysLeft(l.exp); if(n===null) return 'none'; if(n<0) return 'bad'; if(n<=30) return 'soon'; if(n<=90) return 'warn'; return 'ok'; }
+function target(it){ const p=S.settings.people,d=S.settings.days,r=Number(it.rate)||0;
+  if(it.basis==='pd') return Math.ceil(r*p*d-1e-6); if(it.basis==='p') return Math.ceil(r*p-1e-6); return Math.ceil(r); }
+function have(it){ return it.lots.reduce((a,l)=>a+(lotState(l)==='bad'?0:(Number(l.qty)||0)),0); }
+function basisText(it){ const r=+(Number(it.rate)||0).toFixed(2), u=it.unit||'';
+  if(it.basis==='pd') return `${r}${u} × ${S.settings.people}人 × ${S.settings.days}日`;
+  if(it.basis==='p') return `${r}${u} × ${S.settings.people}人`; return '世帯で固定'; }
+function nearest(it){ let best=null; for(const l of it.lots){ if(!l.exp) continue; if(!best||l.exp<best.exp) best=l; } return best; }
+function fmtDate(exp){ return exp? exp.replace(/-/g,'/') : '期限なし'; }
+function leftText(l){ const n=daysLeft(l.exp); if(n===null) return ''; if(n<0) return `${-n}日超過`; if(n===0) return '今日まで'; return `あと${n}日`; }
+function sorted(){ const ci=Object.fromEntries(CATS.map((c,i)=>[c.id,i]));
+  return [...S.items].sort((a,b)=>(ci[a.cat]??9)-(ci[b.cat]??9)||(a.order??999)-(b.order??999)||String(a.name).localeCompare(String(b.name),'ja')); }
+function allLots(){ const out=[]; for(const it of S.items) for(const l of it.lots) out.push({it,l,st:lotState(l)}); return out; }
+function setStatus(t,good){ const el=$('#status'); el.textContent=t||''; el.classList.toggle('good',!!good); }
+function fmtStamp(iso){ if(!iso) return 'まだありません'; const d=new Date(iso); return `${d.getFullYear()}/${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`; }
+function backupAge(){ if(!S.backupAt) return Infinity; return (Date.now()-new Date(S.backupAt).getTime())/864e5; }
+
+/* ---------- rendering ---------- */
+function renderTop(){
+  $('#people-val').textContent=S.settings.people; $('#days-val').textContent=S.settings.days;
+  $('#meters').innerHTML=CATS.map(c=>{ const its=S.items.filter(i=>i.cat===c.id); if(!its.length) return '';
+    const r=its.reduce((a,i)=>{const t=target(i); return a+(t>0?Math.min(have(i)/t,1):1);},0)/its.length; const pct=Math.round(r*100);
+    return `<div class="meter"><div class="top"><span>${esc(c.name)}</span><span class="num">${pct}%</span></div><div class="bar${pct>=100?' full':''}"><i style="width:${pct}%"></i></div></div>`; }).join('');
+  const lots=allLots(), c=k=>lots.filter(x=>x.st===k).length;
+  const short=S.items.filter(i=>have(i)<target(i)).length;
+  const chips=[];
+  if(c('bad')) chips.push(`<span class="chip bad">期限切れ ${c('bad')}件</span>`);
+  if(c('soon')) chips.push(`<span class="chip soon">30日以内 ${c('soon')}件</span>`);
+  if(c('warn')) chips.push(`<span class="chip warn">90日以内 ${c('warn')}件</span>`);
+  if(short) chips.push(`<span class="chip">不足 ${short}品目</span>`);
+  if(!chips.length && S.items.length) chips.push(`<span class="chip ok">すべて目標数を満たし、期限も余裕あり</span>`);
+  if(backupAge()>30) chips.push(`<button class="chip none" data-act="goto-data">バックアップ${S.backupAt?'が30日以上前':'がまだありません'}</button>`);
+  $('#alerts').innerHTML=chips.join('');
+}
+function itemForm(it){ const id=it?it.id:'new', v=it||{name:'',cat:'staple',basis:'pd',rate:1,unit:'個',step:3,note:''};
+  return `<div class="form">
+    <label>品名<input class="wide" id="e-name-${esc(id)}" value="${esc(v.name)}"></label>
+    <label>分類<select id="e-cat-${esc(id)}">${CATS.map(c=>`<option value="${c.id}"${c.id===v.cat?' selected':''}>${esc(c.name)}</option>`).join('')}</select></label>
+    <label>目標の決め方<select id="e-basis-${esc(id)}">
+      <option value="pd"${v.basis==='pd'?' selected':''}>1人1日あたり</option>
+      <option value="p"${v.basis==='p'?' selected':''}>1人あたり</option>
+      <option value="f"${v.basis==='f'?' selected':''}>世帯で固定</option></select></label>
+    <label>数量<input type="number" inputmode="decimal" step="0.01" min="0" id="e-rate-${esc(id)}" value="${esc(v.rate)}"></label>
+    <label>単位<input id="e-unit-${esc(id)}" value="${esc(v.unit)}" style="width:72px"></label>
+    <label>購入ステップ<select id="e-step-${esc(id)}">${[1,2,3,4].map(n=>`<option value="${n}"${n==(v.step||3)?' selected':''}>${n}</option>`).join('')}</select></label>
+    <label>メモ<input class="wide" id="e-note-${esc(id)}" value="${esc(v.note||'')}"></label>
+    <button class="btn" data-act="item-save" data-id="${esc(id)}">保存</button>
+    <button class="btn quiet" data-act="item-cancel">やめる</button></div>`; }
+function renderItem(it){ const t=target(it), h=have(it), pct=t>0?Math.min(100,Math.round(h/t*100)):100, n=nearest(it), open=S.open.has(it.id);
+  const chip=n?`<span class="chip ${lotState(n)}">${fmtDate(n.exp)}　${leftText(n)}</span>`:(h>0?'<span class="chip none">期限の登録なし</span>':'');
+  let d='';
+  if(open){
+    const lots=[...it.lots].sort((a,b)=>String(a.exp||'9999').localeCompare(String(b.exp||'9999')));
+    d=`<div class="detail">
+      ${it.note?`<p class="small muted">${esc(it.note)}</p>`:''}
+      ${lots.length?lots.map(l=>`<div class="lot"><div class="l"><span class="num" style="font-size:17px;font-weight:700">${esc(l.qty)}</span><span class="small">${esc(it.unit)}</span>
+        <span class="chip ${lotState(l)}">${fmtDate(l.exp)}${l.exp?'　'+leftText(l):''}</span></div>
+        <div class="r"><button class="rbtn" data-act="lot-d" data-id="${esc(it.id)}" data-lot="${esc(l.id)}" data-d="-1" aria-label="1つ減らす">−</button>
+        <button class="rbtn" data-act="lot-d" data-id="${esc(it.id)}" data-lot="${esc(l.id)}" data-d="1" aria-label="1つ増やす">＋</button>
+        <button class="btn quiet" data-act="lot-del" data-id="${esc(it.id)}" data-lot="${esc(l.id)}">削除</button></div></div>`).join(''):'<p class="small muted">まだ在庫の登録がありません。買ったら下から数と期限を入れてください。</p>'}
+      <div class="form">
+        <label>買った数（${esc(it.unit)}）<input type="number" inputmode="numeric" min="1" step="1" id="q-${esc(it.id)}" value="1"></label>
+        <label>賞味・使用期限<input type="date" id="d-${esc(it.id)}"></label>
+        <button class="btn" data-act="lot-add" data-id="${esc(it.id)}">在庫に追加</button>
+      </div>
+      <p class="small muted">「2027.05」のように年月だけの表示は、その月の末日を入れます。期限のない道具は日付を空のまま追加します。</p>
+      ${S.editing===it.id?itemForm(it):`<div class="form"><button class="btn ghost" data-act="item-edit" data-id="${esc(it.id)}">品目を編集</button>
+        ${S.confirmDel===it.id?`<button class="btn danger" data-act="item-del" data-id="${esc(it.id)}">本当に削除する</button><button class="btn quiet" data-act="item-cancel">やめる</button>`:`<button class="btn quiet" data-act="item-del-ask" data-id="${esc(it.id)}">品目を削除</button>`}</div>`}
+    </div>`; }
+  return `<div class="item"><button class="row" data-act="toggle" data-id="${esc(it.id)}" aria-expanded="${open}">
+    <span class="name">${esc(it.name)}</span>
+    <span class="qty">${h}<small> / ${t} ${esc(it.unit)}</small></span>
+    <span class="bar${pct>=100?' full':''}"><i style="width:${pct}%"></i></span>
+    <span class="sub"><span>目標 ${esc(basisText(it))}</span>${chip}</span></button>${d}</div>`; }
+function addBox(){ return `<div style="padding-top:16px">${S.adding?`<div class="ledger"><div class="detail" style="border-top:0">${itemForm(null)}</div></div>`:`<button class="btn ghost" data-act="item-new">品目を追加</button>`}</div>`; }
+function viewStock(){
+  if(!S.items.length) return `<div class="empty">まだ品目がありません。下の「品目を追加」から、水や携帯トイレなど備えるものを登録します。</div>`+addBox();
+  const its=sorted();
+  return CATS.map(c=>{ const l=its.filter(i=>i.cat===c.id); if(!l.length) return '';
+    const done=l.filter(i=>have(i)>=target(i)).length;
+    return `<section><div class="cat-h"><h2>${esc(c.name)}</h2><span class="small muted">${done} / ${l.length} 品目が目標達成</span></div><div class="ledger">${l.map(renderItem).join('')}</div></section>`; }).join('')+addBox(); }
+function viewExpiry(){
+  const lots=allLots().filter(x=>x.l.exp).sort((a,b)=>a.l.exp.localeCompare(b.l.exp));
+  if(!lots.length) return `<div class="empty">期限つきの在庫はまだありません。「在庫」で買ったものを登録すると、期限の近い順にここへ並びます。</div>`;
+  return `<p class="small muted" style="padding:12px 0 8px">期限が近い順。90日を切ったら普段の食事で食べ、買い足したら「在庫」で新しい分を登録します。</p>
+  <div class="ledger">${lots.map(({it,l,st})=>`<div class="rowline"><div class="l"><span><span class="date">${fmtDate(l.exp)}</span>　<span class="chip ${st}">${STATE_LABEL[st]}・${leftText(l)}</span></span>
+    <span>${esc(it.name)}　<span class="num">${esc(l.qty)}</span>${esc(it.unit)}</span></div>
+    <div class="r"><button class="btn ghost" data-act="lot-d" data-id="${esc(it.id)}" data-lot="${esc(l.id)}" data-d="-1">1${esc(it.unit)}使った</button>
+    <button class="btn quiet" data-act="lot-del" data-id="${esc(it.id)}" data-lot="${esc(l.id)}">全部使った</button></div></div>`).join('')}</div>`; }
+function shopData(){ const groups={1:[],2:[],3:[],4:[]};
+  for(const it of sorted()){ const t=target(it),h=have(it); if(h<t) (groups[it.step]||groups[4]).push({it,need:t-h,h,t}); }
+  const swap=allLots().filter(x=>x.st==='bad'||x.st==='soon').sort((a,b)=>a.l.exp.localeCompare(b.l.exp));
+  return {groups,swap}; }
+function shopText(){ const {groups,swap}=shopData(); const L=[`備蓄の買い物リスト（${S.settings.people}人×${S.settings.days}日）`];
+  for(const k of [1,2,3,4]) if(groups[k].length){ L.push('',STEPS[k]); for(const g of groups[k]) L.push(`・${g.it.name}　${g.need}${g.it.unit}`); }
+  if(swap.length){ L.push('','入れ替え（期限切れ・30日以内）'); for(const s of swap) L.push(`・${s.it.name}　${s.l.qty}${s.it.unit}（${fmtDate(s.l.exp)}）`); }
+  return L.join('\n'); }
+function viewShop(){
+  const {groups,swap}=shopData(); const any=[1,2,3,4].some(k=>groups[k].length)||swap.length;
+  if(!any) return `<div class="empty">買い足すものはありません。目標数がそろい、期限にも余裕があります。</div>`;
+  let h=`<div class="form" style="padding:12px 0 0"><button class="btn" data-act="copy">リストをコピー</button>${navigator.share?'<button class="btn ghost" data-act="share">共有</button>':''}<span class="small muted">不足分＝目標 − 期限内の在庫。上のステップから順に揃えます。</span></div>`;
+  if(S.shopText!==null) h+=`<textarea id="shop-text" readonly>${esc(S.shopText)}</textarea>`;
+  for(const k of [1,2,3,4]) if(groups[k].length) h+=`<section><div class="cat-h"><h2>${STEPS[k]}</h2><span class="small muted">${groups[k].length}品目</span></div><div class="ledger">${groups[k].map(g=>`<div class="rowline"><div class="l"><span>${esc(g.it.name)}</span><span class="small muted">在庫 ${g.h} / 目標 ${g.t} ${esc(g.it.unit)}</span></div><div class="r"><span class="date">${g.need}</span><span class="small">${esc(g.it.unit)} 買う</span></div></div>`).join('')}</div></section>`;
+  if(swap.length) h+=`<section><div class="cat-h"><h2>入れ替え</h2><span class="small muted">食べて（処分して）買い直す分</span></div><div class="ledger">${swap.map(s=>`<div class="rowline"><div class="l"><span>${esc(s.it.name)}　<span class="num">${esc(s.l.qty)}</span>${esc(s.it.unit)}</span></div><div class="r"><span class="chip ${s.st}">${fmtDate(s.l.exp)}　${leftText(s.l)}</span></div></div>`).join('')}</div></section>`;
+  return h; }
+function viewPlan(){ const p=S.settings.people,d=S.settings.days;
+  return `<div class="plan">
+  <section><h2>基本方針：食べながら備える</h2>
+    <p>非常食を買って押し入れにしまう方式は、期限切れに気づかず失敗しがちです。普段食べるものを多めに置き、古いものから食べて、食べた分を買い足す「ローリングストック」を軸にします。期限の長い専用品（携帯トイレ、アルファ米、保存水）は最小限にとどめます。</p></section>
+  <section><h2>数量の根拠（${p}人 × ${d}日）</h2>
+    <div class="tablewrap"><table><thead><tr><th>項目</th><th>目安</th><th>必要量</th><th>考え方</th></tr></thead><tbody>
+      <tr><td>飲料水</td><td class="num">3L / 人・日</td><td class="num">${3*p*d}L</td><td>飲用と調理の分。手洗いや洗い物の生活用水は別に、給水袋や浴槽の残り湯で確保</td></tr>
+      <tr><td>食事</td><td class="num">3食 / 人・日</td><td class="num">${3*p*d}食</td><td>主食＋たんぱく質の缶詰・レトルト＋汁物。加熱なしで食べられるものを3割ほど混ぜる</td></tr>
+      <tr><td>携帯トイレ</td><td class="num">5回 / 人・日</td><td class="num">${5*p*d}回分</td><td>断水すると水洗トイレは使えません。食料より先に困るので最優先</td></tr>
+      <tr><td>カセットボンベ</td><td class="num">約6本 / 人・週</td><td class="num">${Math.ceil(0.857*p*d-1e-6)}本</td><td>湯沸かしと簡単な調理の分。冬は消費が増えます</td></tr>
+    </tbody></table></div>
+    <p class="small muted">目安は農林水産省「災害時に備えた食品ストックガイド」と、国が示す携帯トイレの備蓄目安（1人1日5回）に基づきます。体格や季節で変わるので、各品目の数量は「在庫」で編集できます。</p></section>
+  <section><h2>4ステップで揃える</h2>
+    <p>一度に全部買うと出費も置き場所も厳しいので、命に関わる順に揃えます。「買い物リスト」がこの順に並びます。</p>
+    <ol><li><b>水とトイレ</b>：2Lの水を箱で、携帯トイレを${5*p*d}回分、ポリ袋</li>
+      <li><b>熱源・明かり・主食</b>：カセットコンロとボンベ、ライト、モバイルバッテリー、パックご飯と麺類</li>
+      <li><b>おかず・間食</b>：缶詰、レトルト、汁物、甘いもの。普段から食べ慣れた味を選ぶ</li>
+      <li><b>衛生用品・道具</b>：トイレットペーパー、ウェットティッシュ、常備薬、ラジオ、ラップ</li></ol></section>
+  <section><h2>期限管理のルール</h2>
+    <ul><li>買ったら、しまう前にこの台帳へ「数と期限」を登録する</li>
+      <li>箱や袋の見える面に、油性ペンで期限を大きく書く（スマホの電池切れに備えた保険）</li>
+      <li>棚では期限の近いものを手前に置く</li>
+      <li>毎月1日に「期限」タブを開く。90日以内のものは今月の食事で食べ、食べたら「使った」を押して買い足す</li>
+      <li>3月と9月に総点検：電池、ボンベ、薬、携帯トイレなど食品以外の使用期限と、人数・季節に合っているかを見直す。あわせて「データ」タブでバックアップを取る</li></ul></section>
+  <section><h2>置き場所</h2>
+    <ul><li>1か所にまとめず、キッチン・寝室・玄関に分ける（家具の転倒や浸水で全滅させない）</li>
+      <li>水は重いので床に近い場所へ。ボンベは直射日光と火気を避ける</li>
+      <li>携帯トイレとライトは、暗闇でも手が届くトイレ付近と枕元に</li></ul></section>
+  <section><h2>人によって足すもの</h2>
+    <p>持病の薬、アレルギー対応食、コンタクト用品、生理用品、乳幼児・高齢者・ペットの分は、家庭ごとに違うため初期リストに入れていません。該当するものは「在庫」の「品目を追加」から登録してください。処方薬の予備は主治医か薬剤師に相談を。</p></section>
+  </div>`; }
+function viewData(){
+  const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+  return `<div class="plan">
+  <section><h2>この台帳の保存先</h2>
+    <p>データはこの端末のブラウザの中だけに保存され、どこにも送信されません。通信がなくても開いて使えます。</p>
+    <div class="box">
+      <p>最後に保存　<span class="num">${esc(fmtStamp(S.savedAt))}</span></p>
+      <p>最後のバックアップ　<span class="num">${esc(fmtStamp(S.backupAt))}</span></p>
+      <p class="small muted">${S.persisted===true?'この端末では、容量不足でも自動で消されない設定になっています。':S.persisted===false?'ブラウザが容量不足のときに消す可能性があります。ホーム画面に追加すると消されにくくなります。':''}</p>
+    </div></section>
+  <section><h2>バックアップ</h2>
+    <p>機種変更やブラウザのデータ消去で台帳が消えないよう、月1回の点検日にファイルへ書き出しておきます。iPhoneなら「ファイル」アプリのiCloud Driveに保存すると別の端末からも読み込めます。</p>
+    <div class="form"><button class="btn" data-act="export">バックアップを書き出す</button>
+      <button class="btn ghost" data-act="import">バックアップから読み込む</button></div>
+    <p class="small muted">読み込むと、この端末の台帳はファイルの内容に置き換わります。</p></section>
+  <section><h2>ホーム画面に追加</h2>
+    ${standalone?'<p>アプリとして起動しています。</p>':`<ul>
+      <li>iPhone（Safari）：共有ボタン →「ホーム画面に追加」</li>
+      <li>Android（Chrome）：右上のメニュー →「ホーム画面に追加」または「アプリをインストール」</li>
+      <li>パソコン（Chrome・Edge）：アドレスバー右端のインストールボタン</li></ul>`}
+    <p class="small muted">追加すると、通信がない場所でもアイコンから開けます。</p></section>
+  <section><h2>最初からやり直す</h2>
+    <div class="form">${S.confirmReset?'<button class="btn danger" data-act="reset">在庫を全部消して初期リストに戻す</button><button class="btn quiet" data-act="item-cancel">やめる</button>':'<button class="btn quiet" data-act="reset-ask">初期リストに戻す</button>'}</div></section>
+  </div>`; }
+function render(){
+  renderTop();
+  document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===S.tab));
+  const V={stock:viewStock,expiry:viewExpiry,shop:viewShop,plan:viewPlan,data:viewData};
+  $('#view').innerHTML=(V[S.tab]||viewStock)();
+}
+
+/* ---------- actions ---------- */
+function commit(){ save(); render(); }
+function readForm(id){ const g=k=>$(`#e-${k}-${CSS.escape(id)}`);
+  const name=g('name').value.trim(); if(!name){ setStatus('品名を入力してください。'); return null; }
+  return {name,cat:g('cat').value,basis:g('basis').value,rate:Math.max(0,Number(g('rate').value)||0),unit:g('unit').value.trim()||'個',step:Number(g('step').value)||3,note:g('note').value.trim()}; }
+function exportBackup(){
+  const now=new Date(); S.backupAt=now.toISOString();
+  const json=JSON.stringify({...snapshot(),backupAt:S.backupAt},null,1);
+  const name=`備蓄台帳_${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}.json`;
+  const blob=new Blob([json],{type:'application/json'});
+  const file=new File([blob],name,{type:'application/json'});
+  const done=()=>{ commit(); setStatus('バックアップを書き出しました。',true); };
+  if(navigator.canShare&&/iPhone|iPad|Android/i.test(navigator.userAgent)&&navigator.canShare({files:[file]})){
+    navigator.share({files:[file],title:name}).then(done,()=>{}); return; }
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),4000); done();
+}
+function importBackup(file){
+  const r=new FileReader();
+  r.onload=()=>{ try{ const d=JSON.parse(r.result); if(!d||!Array.isArray(d.items)) throw 0;
+      applyData(d); S.backupAt=d.backupAt||S.backupAt; S.open.clear(); commit(); setStatus(`バックアップを読み込みました（${S.items.length}品目）。`,true); }
+    catch(e){ setStatus('このファイルは備蓄台帳のバックアップとして読み込めませんでした。書き出したJSONファイルを選んでください。'); } };
+  r.readAsText(file);
+}
+
+document.addEventListener('click',ev=>{
+  const tab=ev.target.closest('#tabs button');
+  if(tab){ S.tab=tab.dataset.tab; S.shopText=null; S.confirmReset=false; setStatus(''); try{sessionStorage.setItem('tab',S.tab);}catch(e){} render(); return; }
+  const b=ev.target.closest('[data-act]'); if(!b) return; const act=b.dataset.act, id=b.dataset.id, it=S.items.find(i=>i.id===id);
+  if(act!=='copy'&&act!=='share') setStatus('');
+  if(act==='toggle'){ S.open.has(id)?S.open.delete(id):S.open.add(id); S.editing=null; S.confirmDel=null; render(); }
+  else if(act==='set'){ const k=b.dataset.k, lim=k==='people'?[1,12]:[3,14];
+    const v=clamp(S.settings[k]+Number(b.dataset.d),lim[0],lim[1]); if(v===S.settings[k]) return; S.settings={...S.settings,[k]:v}; commit(); }
+  else if(act==='lot-add'&&it){ const q=Math.floor(Number($(`#q-${CSS.escape(id)}`).value)); const d=$(`#d-${CSS.escape(id)}`).value||null;
+    if(!(q>0)){ setStatus('買った数を1以上で入力してください。'); return; }
+    it.lots.push({id:uid(),qty:q,exp:d}); commit(); setStatus(`${it.name}を${q}${it.unit}追加しました。`,true); }
+  else if(act==='lot-d'&&it){ it.lots=it.lots.map(l=>l.id===b.dataset.lot?{...l,qty:(Number(l.qty)||0)+Number(b.dataset.d)}:l).filter(l=>l.qty>0); commit(); }
+  else if(act==='lot-del'&&it){ it.lots=it.lots.filter(l=>l.id!==b.dataset.lot); commit(); }
+  else if(act==='item-edit'){ S.editing=id; S.confirmDel=null; render(); }
+  else if(act==='item-new'){ S.adding=true; render(); }
+  else if(act==='item-cancel'){ S.editing=null; S.adding=false; S.confirmDel=null; S.confirmReset=false; render(); }
+  else if(act==='item-del-ask'){ S.confirmDel=id; render(); }
+  else if(act==='item-del'&&it){ S.items=S.items.filter(i=>i.id!==id); S.confirmDel=null; commit(); setStatus(`${it.name}を削除しました。`,true); }
+  else if(act==='item-save'){ const f=readForm(id); if(!f) return;
+    if(id==='new'){ const nid=uid(); S.items.push({id:nid,...f,lots:[],order:500}); S.adding=false; S.open.add(nid); commit(); }
+    else if(it){ Object.assign(it,f); S.editing=null; commit(); } }
+  else if(act==='copy'){ const t=shopText(); const fb=()=>{ S.shopText=t; render(); const ta=$('#shop-text'); if(ta){ta.focus();ta.select();} setStatus('コピーできなかったので、下の文字を選択してコピーしてください。'); };
+    try{ navigator.clipboard.writeText(t).then(()=>setStatus('買い物リストをコピーしました。',true),fb); }catch(e){ fb(); } }
+  else if(act==='share'){ navigator.share({title:'備蓄の買い物リスト',text:shopText()}).catch(()=>{}); }
+  else if(act==='export'){ exportBackup(); }
+  else if(act==='import'){ $('#import-file').click(); }
+  else if(act==='goto-data'){ S.tab='data'; render(); }
+  else if(act==='reset-ask'){ S.confirmReset=true; render(); }
+  else if(act==='reset'){ applyData(clone(SEED)); S.items.forEach(i=>i.lots=[]); S.confirmReset=false; S.open.clear(); commit(); setStatus('初期リストに戻しました。',true); }
+});
+$('#import-file').addEventListener('change',e=>{ const f=e.target.files&&e.target.files[0]; if(f) importBackup(f); e.target.value=''; });
+/* 別タブで変更されたら反映 */
+window.addEventListener('storage',e=>{ if(e.key===STORE_KEY&&e.newValue){ try{ const d=JSON.parse(e.newValue); applyData(d); S.savedAt=d.savedAt; S.backupAt=d.backupAt; render(); }catch(_){} } });
+/* 日付が変わったら残り日数を更新 */
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden) render(); });
+
+/* ---------- boot ---------- */
+load();
+try{ const t=sessionStorage.getItem('tab'); if(t) S.tab=t; }catch(e){}
+render();
+if(!S.storageOk) setStatus('この端末に保存できません。プライベートブラウズを解除してから開いてください。');
+if(navigator.storage&&navigator.storage.persist){ navigator.storage.persisted().then(p=>p||navigator.storage.persist()).then(p=>{ S.persisted=p; if(S.tab==='data') render(); }).catch(()=>{}); }
+if('serviceWorker' in navigator && location.protocol!=='file:'){ navigator.serviceWorker.register('sw.js').catch(()=>{}); }
+</script>
+</body>
+</html>
