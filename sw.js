@@ -1,5 +1,5 @@
 // 備蓄台帳: アプリ本体をキャッシュし、通信がなくても開けるようにする
-const CACHE = 'bichiku-daicho-v1';
+const CACHE = 'bichiku-daicho-v2';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icon-180.png', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {

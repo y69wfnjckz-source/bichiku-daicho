@@ -80,6 +80,18 @@ button{cursor:pointer}
 .item + .item{border-top:1px solid var(--line)}
 .row{width:100%;border:0;background:none;text-align:left;padding:10px 12px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center}
 .row:hover{background:var(--accent-soft)}
+.line{display:flex;align-items:stretch}
+.line .row{flex:1;min-width:0}
+.use{flex:none;width:76px;border:0;border-left:1px solid var(--line);background:var(--accent-soft);color:var(--accent);font-weight:700;font-size:13px;line-height:1.35;padding:6px 4px}
+.use:active{background:var(--accent);color:var(--accent-ink)}
+.filter{display:flex;gap:8px;padding-top:12px}
+.filter button{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:5px 14px;font-size:13px}
+.filter button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+button.chip{border:0}
+button.chip.none{border:1px solid var(--line)}
+.check{flex-direction:row!important;align-items:center;gap:6px!important;padding-bottom:8px}
+.toast{position:fixed;z-index:20;left:max(16px,env(safe-area-inset-left,0px));right:max(16px,env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));max-width:480px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--ink);color:var(--bg);border-radius:10px;padding:10px 10px 10px 16px;font-size:14px}
+.toast button{flex:none;border:1px solid currentColor;background:transparent;border-radius:6px;padding:6px 12px;font-weight:700}
 .row .name{font-weight:500;min-width:0;overflow-wrap:anywhere}
 .row .qty{font-variant-numeric:tabular-nums;font-size:18px;font-weight:700;text-align:right;white-space:nowrap}
 .row .qty small{font-size:12px;font-weight:400;color:var(--muted)}
@@ -102,6 +114,7 @@ button{cursor:pointer}
 .rowline + .rowline{border-top:1px solid var(--line)}
 .rowline .l{min-width:0;display:flex;flex-direction:column}
 .rowline .r{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.buy{width:68px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink);font-size:16px;text-align:right}
 .date{font-variant-numeric:tabular-nums;font-size:16px;font-weight:700}
 .empty{padding:22px 14px;text-align:center;color:var(--muted);background:var(--surface);border:1px dashed var(--line);border-radius:8px}
 .status{font-size:13px;color:var(--soon);min-height:1em}
@@ -151,6 +164,7 @@ textarea{width:100%;min-height:160px;font:inherit;font-size:13px;padding:8px;bor
 
   <main id="view"></main>
 </div>
+<div class="toast" id="toast" role="status" hidden><span id="toast-text"></span><button data-act="undo">元に戻す</button></div>
 <input type="file" id="import-file" accept="application/json,.json" hidden>
 
 <script>
@@ -195,7 +209,10 @@ const SEED={settings:{people:1,days:7},items:[
  {id:'firstaid',name:'救急セット',cat:'gear',basis:'f',rate:1,unit:'式',step:4,order:90,note:'',lots:[]}
 ]};
 
-const S={items:[],settings:{people:1,days:7},savedAt:null,backupAt:null,tab:'stock',open:new Set(),editing:null,adding:false,confirmDel:null,confirmReset:false,shopText:null,storageOk:true,persisted:null};
+/* 期限を管理しない品目の初期値 */
+const NOEXP=new Set(['water-tank','trash-bag','toilet-paper','gloves','stove','battery-pack','light','radio','wrap','dish']);
+
+const S={onlyStock:false,undo:null,items:[],settings:{people:1,days:7},savedAt:null,backupAt:null,tab:'stock',open:new Set(),editing:null,adding:false,confirmDel:null,confirmReset:false,shopText:null,storageOk:true,persisted:null};
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
@@ -209,7 +226,7 @@ function load(){
   applyData(clone(SEED)); save();
 }
 function applyData(d){
-  S.items=Array.isArray(d.items)?d.items.filter(i=>i&&i.id&&i.name).map(i=>({...i,lots:Array.isArray(i.lots)?i.lots:[]})):[];
+  S.items=Array.isArray(d.items)?d.items.filter(i=>i&&i.id&&i.name).map(i=>({...i,noexp:typeof i.noexp==='boolean'?i.noexp:NOEXP.has(i.id),lots:Array.isArray(i.lots)?i.lots:[]})):[];
   const st=d.settings||{};
   S.settings={people:clamp(Number(st.people)||1,1,12),days:clamp(Number(st.days)||7,3,14)};
 }
@@ -236,7 +253,19 @@ function fmtDate(exp){ return exp? exp.replace(/-/g,'/') : '期限なし'; }
 function leftText(l){ const n=daysLeft(l.exp); if(n===null) return ''; if(n<0) return `${-n}日超過`; if(n===0) return '今日まで'; return `あと${n}日`; }
 function sorted(){ const ci=Object.fromEntries(CATS.map((c,i)=>[c.id,i]));
   return [...S.items].sort((a,b)=>(ci[a.cat]??9)-(ci[b.cat]??9)||(a.order??999)-(b.order??999)||String(a.name).localeCompare(String(b.name),'ja')); }
-function allLots(){ const out=[]; for(const it of S.items) for(const l of it.lots) out.push({it,l,st:lotState(l)}); return out; }
+function allLots(){ const out=[]; for(const it of S.items) for(const l of it.lots) out.push({it,l,st:l.exp?lotState(l):(it.noexp?'none':'unset')}); return out; }
+function unsetQty(it){ return it.noexp?0:it.lots.reduce((a,l)=>a+(l.exp?0:Number(l.qty)||0),0); }
+/* 同じ期限の在庫は1つにまとめる */
+function addLot(it,qty,exp){ const same=it.lots.find(l=>(l.exp||null)===(exp||null)); if(same) same.qty=(Number(same.qty)||0)+qty; else it.lots.push({id:uid(),qty,exp:exp||null}); }
+/* 使う順番: 期限が近いもの → 期限未登録 → 期限切れ */
+function useOrder(it){ const k=l=>!l.exp?1:lotState(l)==='bad'?2:0; return [...it.lots].filter(l=>Number(l.qty)>0).sort((a,b)=>k(a)-k(b)||String(a.exp||'').localeCompare(String(b.exp||''))); }
+function canUse(it){ return it.lots.some(l=>Number(l.qty)>0)&&!(it.cat==='gear'&&it.noexp&&it.unit!=='本'&&it.unit!=='式'); }
+let toastTimer=null;
+function remember(it,kind,n,text){ const u=S.undo;
+  if(u&&u.id===it.id&&u.kind===kind&&kind==='use') u.n+=n; else S.undo={id:it.id,kind,n,lots:clone(it.lots)};
+  S.undo.text=text; }
+function showToast(){ const u=S.undo, el=$('#toast'); clearTimeout(toastTimer); if(!u){ el.hidden=true; return; }
+  $('#toast-text').textContent=u.text(u.n); el.hidden=false; toastTimer=setTimeout(()=>{ S.undo=null; el.hidden=true; },10000); }
 function setStatus(t,good){ const el=$('#status'); el.textContent=t||''; el.classList.toggle('good',!!good); }
 function fmtStamp(iso){ if(!iso) return 'まだありません'; const d=new Date(iso); return `${d.getFullYear()}/${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`; }
 function backupAge(){ if(!S.backupAt) return Infinity; return (Date.now()-new Date(S.backupAt).getTime())/864e5; }
@@ -253,6 +282,8 @@ function renderTop(){
   if(c('bad')) chips.push(`<span class="chip bad">期限切れ ${c('bad')}件</span>`);
   if(c('soon')) chips.push(`<span class="chip soon">30日以内 ${c('soon')}件</span>`);
   if(c('warn')) chips.push(`<span class="chip warn">90日以内 ${c('warn')}件</span>`);
+  const un=S.items.filter(i=>unsetQty(i)>0).length;
+  if(un) chips.push(`<button class="chip" data-act="goto-expiry">期限が未登録 ${un}品目</button>`);
   if(short) chips.push(`<span class="chip">不足 ${short}品目</span>`);
   if(!chips.length && S.items.length) chips.push(`<span class="chip ok">すべて目標数を満たし、期限も余裕あり</span>`);
   if(backupAge()>30) chips.push(`<button class="chip none" data-act="goto-data">バックアップ${S.backupAt?'が30日以上前':'がまだありません'}</button>`);
@@ -269,49 +300,62 @@ function itemForm(it){ const id=it?it.id:'new', v=it||{name:'',cat:'staple',basi
     <label>数量<input type="number" inputmode="decimal" step="0.01" min="0" id="e-rate-${esc(id)}" value="${esc(v.rate)}"></label>
     <label>単位<input id="e-unit-${esc(id)}" value="${esc(v.unit)}" style="width:72px"></label>
     <label>購入ステップ<select id="e-step-${esc(id)}">${[1,2,3,4].map(n=>`<option value="${n}"${n==(v.step||3)?' selected':''}>${n}</option>`).join('')}</select></label>
+    <label class="check"><input type="checkbox" id="e-noexp-${esc(id)}"${v.noexp?' checked':''}>期限を管理しない</label>
     <label>メモ<input class="wide" id="e-note-${esc(id)}" value="${esc(v.note||'')}"></label>
     <button class="btn" data-act="item-save" data-id="${esc(id)}">保存</button>
     <button class="btn quiet" data-act="item-cancel">やめる</button></div>`; }
+function expForm(it,l){ return `<div class="form">
+    <label>数（${esc(it.unit)}）<input type="number" inputmode="numeric" min="1" max="${esc(l.qty)}" step="1" id="xq-${esc(l.id)}" value="${esc(l.qty)}"></label>
+    <label>賞味・使用期限<input type="date" id="xd-${esc(l.id)}"></label>
+    <button class="btn" data-act="lot-exp" data-id="${esc(it.id)}" data-lot="${esc(l.id)}">期限を登録</button></div>`; }
 function renderItem(it){ const t=target(it), h=have(it), pct=t>0?Math.min(100,Math.round(h/t*100)):100, n=nearest(it), open=S.open.has(it.id);
-  const chip=n?`<span class="chip ${lotState(n)}">${fmtDate(n.exp)}　${leftText(n)}</span>`:(h>0?'<span class="chip none">期限の登録なし</span>':'');
+  const chip=n?`<span class="chip ${lotState(n)}">${fmtDate(n.exp)}　${leftText(n)}</span>`:'';
+  const un=unsetQty(it), unChip=un?`<span class="chip">期限が未登録 ${un}${esc(it.unit)}</span>`:'';
   let d='';
   if(open){
     const lots=[...it.lots].sort((a,b)=>String(a.exp||'9999').localeCompare(String(b.exp||'9999')));
     d=`<div class="detail">
       ${it.note?`<p class="small muted">${esc(it.note)}</p>`:''}
       ${lots.length?lots.map(l=>`<div class="lot"><div class="l"><span class="num" style="font-size:17px;font-weight:700">${esc(l.qty)}</span><span class="small">${esc(it.unit)}</span>
-        <span class="chip ${lotState(l)}">${fmtDate(l.exp)}${l.exp?'　'+leftText(l):''}</span></div>
-        <div class="r"><button class="rbtn" data-act="lot-d" data-id="${esc(it.id)}" data-lot="${esc(l.id)}" data-d="-1" aria-label="1つ減らす">−</button>
+        <span class="chip ${lotState(l)}">${l.exp?fmtDate(l.exp)+'　'+leftText(l):it.noexp?'期限なし':'期限が未登録'}</span></div>
+        <div class="r">${l.exp?`<button class="btn quiet" data-act="lot-unexp" data-id="${esc(it.id)}" data-lot="${esc(l.id)}">期限を直す</button>`:''}<button class="rbtn" data-act="lot-d" data-id="${esc(it.id)}" data-lot="${esc(l.id)}" data-d="-1" aria-label="1つ減らす">−</button>
         <button class="rbtn" data-act="lot-d" data-id="${esc(it.id)}" data-lot="${esc(l.id)}" data-d="1" aria-label="1つ増やす">＋</button>
-        <button class="btn quiet" data-act="lot-del" data-id="${esc(it.id)}" data-lot="${esc(l.id)}">削除</button></div></div>`).join(''):'<p class="small muted">まだ在庫の登録がありません。買ったら下から数と期限を入れてください。</p>'}
+        <button class="btn quiet" data-act="lot-del" data-id="${esc(it.id)}" data-lot="${esc(l.id)}">削除</button></div></div>${!l.exp&&!it.noexp?expForm(it,l):''}`).join(''):'<p class="small muted">まだ在庫の登録がありません。買ったら下から数を入れてください。期限は後からでも登録できます。</p>'}
       <div class="form">
         <label>買った数（${esc(it.unit)}）<input type="number" inputmode="numeric" min="1" step="1" id="q-${esc(it.id)}" value="1"></label>
-        <label>賞味・使用期限<input type="date" id="d-${esc(it.id)}"></label>
+        ${it.noexp?'':`<label>期限（後からでも可）<input type="date" id="d-${esc(it.id)}"></label>`}
         <button class="btn" data-act="lot-add" data-id="${esc(it.id)}">在庫に追加</button>
       </div>
-      <p class="small muted">「2027.05」のように年月だけの表示は、その月の末日を入れます。期限のない道具は日付を空のまま追加します。</p>
+      ${it.noexp?'':'<p class="small muted">「2027.05」のように年月だけの表示は、その月の末日を入れます。</p>'}
       ${S.editing===it.id?itemForm(it):`<div class="form"><button class="btn ghost" data-act="item-edit" data-id="${esc(it.id)}">品目を編集</button>
         ${S.confirmDel===it.id?`<button class="btn danger" data-act="item-del" data-id="${esc(it.id)}">本当に削除する</button><button class="btn quiet" data-act="item-cancel">やめる</button>`:`<button class="btn quiet" data-act="item-del-ask" data-id="${esc(it.id)}">品目を削除</button>`}</div>`}
     </div>`; }
-  return `<div class="item"><button class="row" data-act="toggle" data-id="${esc(it.id)}" aria-expanded="${open}">
+  return `<div class="item"><div class="line"><button class="row" data-act="toggle" data-id="${esc(it.id)}" aria-expanded="${open}">
     <span class="name">${esc(it.name)}</span>
     <span class="qty">${h}<small> / ${t} ${esc(it.unit)}</small></span>
     <span class="bar${pct>=100?' full':''}"><i style="width:${pct}%"></i></span>
-    <span class="sub"><span>目標 ${esc(basisText(it))}</span>${chip}</span></button>${d}</div>`; }
+    <span class="sub"><span>目標 ${esc(basisText(it))}</span>${chip}${unChip}</span></button>${canUse(it)?`<button class="use" data-act="use" data-id="${esc(it.id)}" aria-label="${esc(it.name)}を1${esc(it.unit)}使った">1${esc(it.unit)}<br>使った</button>`:''}</div>${d}</div>`; }
 function addBox(){ return `<div style="padding-top:16px">${S.adding?`<div class="ledger"><div class="detail" style="border-top:0">${itemForm(null)}</div></div>`:`<button class="btn ghost" data-act="item-new">品目を追加</button>`}</div>`; }
 function viewStock(){
   if(!S.items.length) return `<div class="empty">まだ品目がありません。下の「品目を追加」から、水や携帯トイレなど備えるものを登録します。</div>`+addBox();
-  const its=sorted();
-  return CATS.map(c=>{ const l=its.filter(i=>i.cat===c.id); if(!l.length) return '';
+  const its=sorted().filter(i=>!S.onlyStock||i.lots.length);
+  const bar=`<div class="filter"><button data-act="filter" data-v="" aria-pressed="${!S.onlyStock}">すべて</button><button data-act="filter" data-v="1" aria-pressed="${S.onlyStock}">在庫があるもの</button></div>`;
+  if(!its.length) return bar+`<div class="empty" style="margin-top:12px">在庫はまだありません。「買い物リスト」の「買った」か、「すべて」の各品目から数を登録します。</div>`;
+  return bar+CATS.map(c=>{ const l=its.filter(i=>i.cat===c.id); if(!l.length) return '';
     const done=l.filter(i=>have(i)>=target(i)).length;
     return `<section><div class="cat-h"><h2>${esc(c.name)}</h2><span class="small muted">${done} / ${l.length} 品目が目標達成</span></div><div class="ledger">${l.map(renderItem).join('')}</div></section>`; }).join('')+addBox(); }
 function viewExpiry(){
   const lots=allLots().filter(x=>x.l.exp).sort((a,b)=>a.l.exp.localeCompare(b.l.exp));
+  const un=allLots().filter(x=>x.st==='unset');
+  const todo=un.length?`<section><div class="cat-h"><h2>期限が未登録</h2><span class="small muted">${un.length}件</span></div>
+    <div class="ledger">${un.map(({it,l})=>`<div class="rowline"><div class="l"><span>${esc(it.name)}　<span class="num">${esc(l.qty)}</span>${esc(it.unit)}</span></div>${expForm(it,l)}</div>`).join('')}</div>
+    <p class="small muted" style="padding-top:6px">期限が2種類以上あるときは、数を減らして1種類ずつ登録します。残りは未登録のまま残ります。年月だけの表示は、その月の末日を入れます。</p></section>`:'';
+  if(!lots.length&&un.length) return todo;
   if(!lots.length) return `<div class="empty">期限つきの在庫はまだありません。「在庫」で買ったものを登録すると、期限の近い順にここへ並びます。</div>`;
-  return `<p class="small muted" style="padding:12px 0 8px">期限が近い順。90日を切ったら普段の食事で食べ、買い足したら「在庫」で新しい分を登録します。</p>
+  return todo+`<p class="small muted" style="padding:12px 0 8px">期限が近い順。90日を切ったら普段の食事で食べます。使った分は買い物リストに自動で入ります。</p>
   <div class="ledger">${lots.map(({it,l,st})=>`<div class="rowline"><div class="l"><span><span class="date">${fmtDate(l.exp)}</span>　<span class="chip ${st}">${STATE_LABEL[st]}・${leftText(l)}</span></span>
     <span>${esc(it.name)}　<span class="num">${esc(l.qty)}</span>${esc(it.unit)}</span></div>
-    <div class="r"><button class="btn ghost" data-act="lot-d" data-id="${esc(it.id)}" data-lot="${esc(l.id)}" data-d="-1">1${esc(it.unit)}使った</button>
+    <div class="r"><button class="btn ghost" data-act="use" data-id="${esc(it.id)}" data-lot="${esc(l.id)}">1${esc(it.unit)}使った</button>
     <button class="btn quiet" data-act="lot-del" data-id="${esc(it.id)}" data-lot="${esc(l.id)}">全部使った</button></div></div>`).join('')}</div>`; }
 function shopData(){ const groups={1:[],2:[],3:[],4:[]};
   for(const it of sorted()){ const t=target(it),h=have(it); if(h<t) (groups[it.step]||groups[4]).push({it,need:t-h,h,t}); }
@@ -324,9 +368,9 @@ function shopText(){ const {groups,swap}=shopData(); const L=[`備蓄の買い�
 function viewShop(){
   const {groups,swap}=shopData(); const any=[1,2,3,4].some(k=>groups[k].length)||swap.length;
   if(!any) return `<div class="empty">買い足すものはありません。目標数がそろい、期限にも余裕があります。</div>`;
-  let h=`<div class="form" style="padding:12px 0 0"><button class="btn" data-act="copy">リストをコピー</button>${navigator.share?'<button class="btn ghost" data-act="share">共有</button>':''}<span class="small muted">不足分＝目標 − 期限内の在庫。上のステップから順に揃えます。</span></div>`;
+  let h=`<div class="form" style="padding:12px 0 0"><button class="btn" data-act="copy">リストをコピー</button>${navigator.share?'<button class="btn ghost" data-act="share">共有</button>':''}<span class="small muted">不足分＝目標 − 期限内の在庫。買った数に直して「買った」を押すと在庫に入ります。期限は後から登録できます。</span></div>`;
   if(S.shopText!==null) h+=`<textarea id="shop-text" readonly>${esc(S.shopText)}</textarea>`;
-  for(const k of [1,2,3,4]) if(groups[k].length) h+=`<section><div class="cat-h"><h2>${STEPS[k]}</h2><span class="small muted">${groups[k].length}品目</span></div><div class="ledger">${groups[k].map(g=>`<div class="rowline"><div class="l"><span>${esc(g.it.name)}</span><span class="small muted">在庫 ${g.h} / 目標 ${g.t} ${esc(g.it.unit)}</span></div><div class="r"><span class="date">${g.need}</span><span class="small">${esc(g.it.unit)} 買う</span></div></div>`).join('')}</div></section>`;
+  for(const k of [1,2,3,4]) if(groups[k].length) h+=`<section><div class="cat-h"><h2>${STEPS[k]}</h2><span class="small muted">${groups[k].length}品目</span></div><div class="ledger">${groups[k].map(g=>`<div class="rowline"><div class="l"><span>${esc(g.it.name)}</span><span class="small muted">在庫 ${g.h} / 目標 ${g.t} ${esc(g.it.unit)}</span></div><div class="r"><input type="number" inputmode="numeric" min="1" step="1" id="b-${esc(g.it.id)}" value="${g.need}" aria-label="${esc(g.it.name)}の買った数" class="buy"><span class="small">${esc(g.it.unit)}</span><button class="btn" data-act="bought" data-id="${esc(g.it.id)}">買った</button></div></div>`).join('')}</div></section>`;
   if(swap.length) h+=`<section><div class="cat-h"><h2>入れ替え</h2><span class="small muted">食べて（処分して）買い直す分</span></div><div class="ledger">${swap.map(s=>`<div class="rowline"><div class="l"><span>${esc(s.it.name)}　<span class="num">${esc(s.l.qty)}</span>${esc(s.it.unit)}</span></div><div class="r"><span class="chip ${s.st}">${fmtDate(s.l.exp)}　${leftText(s.l)}</span></div></div>`).join('')}</div></section>`;
   return h; }
 function viewPlan(){ const p=S.settings.people,d=S.settings.days;
@@ -348,7 +392,8 @@ function viewPlan(){ const p=S.settings.people,d=S.settings.days;
       <li><b>おかず・間食</b>：缶詰、レトルト、汁物、甘いもの。普段から食べ慣れた味を選ぶ</li>
       <li><b>衛生用品・道具</b>：トイレットペーパー、ウェットティッシュ、常備薬、ラジオ、ラップ</li></ol></section>
   <section><h2>期限管理のルール</h2>
-    <ul><li>買ったら、しまう前にこの台帳へ「数と期限」を登録する</li>
+    <ul><li>買ったら「買い物リスト」で「買った」を押して数だけ先に登録し、しまうときに「期限」タブで期限を入れる</li>
+      <li>食べたり使ったりしたら「在庫」で「使った」を押す。期限の近いものから自動で減る</li>
       <li>箱や袋の見える面に、油性ペンで期限を大きく書く（スマホの電池切れに備えた保険）</li>
       <li>棚では期限の近いものを手前に置く</li>
       <li>毎月1日に「期限」タブを開く。90日以内のものは今月の食事で食べ、食べたら「使った」を押して買い足す</li>
@@ -395,7 +440,7 @@ function render(){
 function commit(){ save(); render(); }
 function readForm(id){ const g=k=>$(`#e-${k}-${CSS.escape(id)}`);
   const name=g('name').value.trim(); if(!name){ setStatus('品名を入力してください。'); return null; }
-  return {name,cat:g('cat').value,basis:g('basis').value,rate:Math.max(0,Number(g('rate').value)||0),unit:g('unit').value.trim()||'個',step:Number(g('step').value)||3,note:g('note').value.trim()}; }
+  return {name,cat:g('cat').value,basis:g('basis').value,rate:Math.max(0,Number(g('rate').value)||0),unit:g('unit').value.trim()||'個',step:Number(g('step').value)||3,noexp:g('noexp').checked,note:g('note').value.trim()}; }
 function exportBackup(){
   const now=new Date(); S.backupAt=now.toISOString();
   const json=JSON.stringify({...snapshot(),backupAt:S.backupAt},null,1);
@@ -411,7 +456,7 @@ function exportBackup(){
 function importBackup(file){
   const r=new FileReader();
   r.onload=()=>{ try{ const d=JSON.parse(r.result); if(!d||!Array.isArray(d.items)) throw 0;
-      applyData(d); S.backupAt=d.backupAt||S.backupAt; S.open.clear(); commit(); setStatus(`バックアップを読み込みました（${S.items.length}品目）。`,true); }
+      S.undo=null; showToast(); applyData(d); S.backupAt=d.backupAt||S.backupAt; S.open.clear(); commit(); setStatus(`バックアップを読み込みました（${S.items.length}品目）。`,true); }
     catch(e){ setStatus('このファイルは備蓄台帳のバックアップとして読み込めませんでした。書き出したJSONファイルを選んでください。'); } };
   r.readAsText(file);
 }
@@ -424,11 +469,26 @@ document.addEventListener('click',ev=>{
   if(act==='toggle'){ S.open.has(id)?S.open.delete(id):S.open.add(id); S.editing=null; S.confirmDel=null; render(); }
   else if(act==='set'){ const k=b.dataset.k, lim=k==='people'?[1,12]:[3,14];
     const v=clamp(S.settings[k]+Number(b.dataset.d),lim[0],lim[1]); if(v===S.settings[k]) return; S.settings={...S.settings,[k]:v}; commit(); }
-  else if(act==='lot-add'&&it){ const q=Math.floor(Number($(`#q-${CSS.escape(id)}`).value)); const d=$(`#d-${CSS.escape(id)}`).value||null;
+  else if(act==='lot-add'&&it){ const q=Math.floor(Number($(`#q-${CSS.escape(id)}`).value)); const de=$(`#d-${CSS.escape(id)}`), d=(de&&de.value)||null;
     if(!(q>0)){ setStatus('買った数を1以上で入力してください。'); return; }
-    it.lots.push({id:uid(),qty:q,exp:d}); commit(); setStatus(`${it.name}を${q}${it.unit}追加しました。`,true); }
-  else if(act==='lot-d'&&it){ it.lots=it.lots.map(l=>l.id===b.dataset.lot?{...l,qty:(Number(l.qty)||0)+Number(b.dataset.d)}:l).filter(l=>l.qty>0); commit(); }
-  else if(act==='lot-del'&&it){ it.lots=it.lots.filter(l=>l.id!==b.dataset.lot); commit(); }
+    remember(it,'add',q,n=>`${it.name}を${n}${it.unit}追加しました`); addLot(it,q,d); commit(); showToast(); }
+  else if(act==='bought'&&it){ const q=Math.floor(Number($(`#b-${CSS.escape(id)}`).value));
+    if(!(q>0)){ setStatus('買った数を1以上で入力してください。'); return; }
+    remember(it,'add',q,n=>`${it.name}を${n}${it.unit}追加しました`); addLot(it,q,null); commit(); showToast(); }
+  else if(act==='use'&&it){ const l=b.dataset.lot?it.lots.find(x=>x.id===b.dataset.lot):useOrder(it)[0]; if(!l) return;
+    remember(it,'use',1,n=>`${it.name}を${n}${it.unit}使いました`); l.qty=(Number(l.qty)||0)-1; it.lots=it.lots.filter(x=>x.qty>0); commit(); showToast(); }
+  else if(act==='lot-exp'&&it){ const l=it.lots.find(x=>x.id===b.dataset.lot); if(!l) return; const d=$(`#xd-${CSS.escape(l.id)}`).value, q=Math.floor(Number($(`#xq-${CSS.escape(l.id)}`).value));
+    if(!d){ setStatus('期限の日付を選んでください。'); $(`#xd-${CSS.escape(l.id)}`).focus(); return; }
+    if(!(q>0&&q<=l.qty)){ setStatus(`数は1〜${l.qty}で入力してください。`); return; }
+    remember(it,'exp',q,n=>`${it.name}${n}${it.unit}の期限を登録しました`);
+    l.qty-=q; it.lots=it.lots.filter(x=>x.qty>0); addLot(it,q,d); commit(); showToast(); }
+  else if(act==='lot-unexp'&&it){ const l=it.lots.find(x=>x.id===b.dataset.lot); if(!l) return;
+    remember(it,'exp',l.qty,()=>`${it.name}の期限を未登録に戻しました`); it.lots=it.lots.filter(x=>x!==l); addLot(it,l.qty,null); commit(); showToast(); }
+  else if(act==='undo'){ const u=S.undo; S.undo=null; showToast(); const t=u&&S.items.find(i=>i.id===u.id); if(t){ t.lots=u.lots; commit(); } }
+  else if(act==='filter'){ S.onlyStock=!!b.dataset.v; try{sessionStorage.setItem('onlyStock',b.dataset.v);}catch(e){} render(); }
+  else if(act==='goto-expiry'){ S.tab='expiry'; render(); $('#tabs').scrollIntoView(); }
+  else if(act==='lot-d'&&it){ S.undo=null; showToast(); it.lots=it.lots.map(l=>l.id===b.dataset.lot?{...l,qty:(Number(l.qty)||0)+Number(b.dataset.d)}:l).filter(l=>l.qty>0); commit(); }
+  else if(act==='lot-del'&&it){ const l=it.lots.find(x=>x.id===b.dataset.lot); if(!l) return; remember(it,'del',l.qty,n=>`${it.name}${n}${it.unit}を在庫から外しました`); it.lots=it.lots.filter(l=>l.id!==b.dataset.lot); commit(); showToast(); }
   else if(act==='item-edit'){ S.editing=id; S.confirmDel=null; render(); }
   else if(act==='item-new'){ S.adding=true; render(); }
   else if(act==='item-cancel'){ S.editing=null; S.adding=false; S.confirmDel=null; S.confirmReset=false; render(); }
@@ -444,17 +504,18 @@ document.addEventListener('click',ev=>{
   else if(act==='import'){ $('#import-file').click(); }
   else if(act==='goto-data'){ S.tab='data'; render(); }
   else if(act==='reset-ask'){ S.confirmReset=true; render(); }
-  else if(act==='reset'){ applyData(clone(SEED)); S.items.forEach(i=>i.lots=[]); S.confirmReset=false; S.open.clear(); commit(); setStatus('初期リストに戻しました。',true); }
+  else if(act==='reset'){ S.undo=null; showToast(); applyData(clone(SEED)); S.items.forEach(i=>i.lots=[]); S.confirmReset=false; S.open.clear(); commit(); setStatus('初期リストに戻しました。',true); }
 });
 $('#import-file').addEventListener('change',e=>{ const f=e.target.files&&e.target.files[0]; if(f) importBackup(f); e.target.value=''; });
 /* 別タブで変更されたら反映 */
-window.addEventListener('storage',e=>{ if(e.key===STORE_KEY&&e.newValue){ try{ const d=JSON.parse(e.newValue); applyData(d); S.savedAt=d.savedAt; S.backupAt=d.backupAt; render(); }catch(_){} } });
-/* 日付が変わったら残り日数を更新 */
-document.addEventListener('visibilitychange',()=>{ if(!document.hidden) render(); });
+window.addEventListener('storage',e=>{ if(e.key===STORE_KEY&&e.newValue){ try{ const d=JSON.parse(e.newValue); S.undo=null; showToast(); applyData(d); S.savedAt=d.savedAt; S.backupAt=d.backupAt; render(); }catch(_){} } });
+/* 日付が変わったら残り日数を更新（入力途中の内容は同じ日なら消さない） */
+let shownDay=new Date().toDateString();
+document.addEventListener('visibilitychange',()=>{ const t=new Date().toDateString(); if(!document.hidden&&t!==shownDay){ shownDay=t; render(); } });
 
 /* ---------- boot ---------- */
 load();
-try{ const t=sessionStorage.getItem('tab'); if(t) S.tab=t; }catch(e){}
+try{ const t=sessionStorage.getItem('tab'); if(t) S.tab=t; S.onlyStock=!!sessionStorage.getItem('onlyStock'); }catch(e){}
 render();
 if(!S.storageOk) setStatus('この端末に保存できません。プライベートブラウズを解除してから開いてください。');
 if(navigator.storage&&navigator.storage.persist){ navigator.storage.persisted().then(p=>p||navigator.storage.persist()).then(p=>{ S.persisted=p; if(S.tab==='data') render(); }).catch(()=>{}); }
